@@ -8,15 +8,16 @@
 - `node-security.mjs`: セキュリティリリースの検知・更新（auto）。
 - `test-node-security.mjs`: `node-security.mjs` のテスト（`node --test test-node-security.mjs`）。
 
-## セキュリティリリース検知
+## セキュリティリリース検知（GitHub Actions）
 
-Hermes cron job `node-security-check`（毎日 09:30 JST）が `~/.hermes/scripts/node/node-security-plan.sh` 経由で `node-security.mjs plan` を実行し、結果を Discord に報告する。
+GitHub Actions workflow `.github/workflows/node-security-check.yml` が毎日（09:30 JST）実行される。`workflow_dispatch` で手動実行も可能（テスト用に `pinned-version` override input あり）。
 
-- 判定基準: 公式 `https://nodejs.org/dist/index.json`。
-- 導入版と同じラインで `security=true` のリリースが導入版より newer に存在する場合、更新先（ライン内最新 stable）と checksum、手動 install 手順を報告する。
-- security 以外の newer release は report のみ。
-- ラインが index に無い（EOL 除去の可能性）、ライン移行（v26→v27 等）は自動では処理せず、報告して human judgment に委ねる。
-- exit code: 0 = 検知完了（no action 含む）、2 = 実行エラー。
+- 判定基準: 公式 `https://nodejs.org/dist/index.json`。`insall.sh` の pinned version と同ラインの最新 stable を比較する。
+- `security-update-available` → tracking issue（label `node-security`）を作成・更新（target、checksum、手動 install 手順）。同一 target では重複 issue を作らない（冪等）。
+- `up-to-date` / `newer-non-security` → open な tracking issue があり pinned が target 以上なら自動 close（installed 扱い）。
+- `line-not-found`（EOL の可能性）→ EOL issue を作成。ラインが index に戻れば自動 close。
+- 検知エンジンは `node-security.mjs plan`（workflow が `--installed-version` に insall.sh の pinned を渡す）。ローカルでも `node node-security.mjs plan` で直接実行可能。
+- exit code: 0 = 検知完了（no action 含む）、2 = 実行エラー（workflow step が fail して可視化）。
 
 ## install（手動）
 
