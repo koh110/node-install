@@ -113,6 +113,12 @@ async function fetchText(url) {
   return response.text();
 }
 
+async function targetChecksum(target) {
+  const shasumsText = await fetchText(`https://nodejs.org/dist/${target}/SHASUMS256.txt`);
+  const tarballName = `node-${target}-linux-x64.tar.gz`;
+  return { tarballName, checksum: parseShasumsForFile(shasumsText, tarballName) };
+}
+
 function readInstalledVersion() {
   const output = execFileSync(INSTALLED_BINARY, ["--version"], { encoding: "utf8" }).trim();
   if (!isStable(output)) throw new Error(`installed binary version が stable ではない: ${output}`);
@@ -185,9 +191,7 @@ async function runAuto({ dryRun, installedOverride }) {
     return 1;
   }
 
-  const shasumsText = await fetchText(`https://nodejs.org/dist/${result.target}/SHASUMS256.txt`);
-  const tarballName = `node-${result.target}-linux-x64.tar.gz`;
-  const checksum = parseShasumsForFile(shasumsText, tarballName);
+  const { tarballName, checksum } = await targetChecksum(result.target);
   if (!checksum) {
     console.log(`fail-closed: SHASUMS256.txt に ${tarballName} の checksum がない`);
     return 1;
@@ -304,10 +308,27 @@ if (invokedDirectly) {
     process.exit(2);
   }
   try {
-    const code = mode === "plan" ? await runPlan(installedOverride).then(({ result, installed }) => {
-      console.log(report(result));
-      return 0;
-    }) : await runAuto({ dryRun, installedOverride });
+    let code;
+    if (mode === "plan") {
+      const { result } = await runPlan(installedOverride);
+      const extra = [];
+      if (result.status === "security-update-available") {
+        const { tarballName, checksum } = await targetChecksum(result.target);
+        if (checksum) {
+          extra.push(
+            `tarball=${tarballName}`,
+            `checksum=${checksum}`,
+            "install（手動）: insall.sh の nodejs_version/nodejs_checksum を更新してから `bash insall.sh`",
+          );
+        } else {
+          extra.push(`tarball=${tarballName}`, "warn: SHASUMS256.txt に linux-x64 の checksum がない");
+        }
+      }
+      console.log(report(result, extra));
+      code = 0;
+    } else {
+      code = await runAuto({ dryRun, installedOverride });
+    }
     process.exit(code);
   } catch (error) {
     console.error(`error: ${error.message}`);
