@@ -1,0 +1,109 @@
+name: node-security-check
+
+on:
+  schedule:
+    - cron: "30 0 * * *" # 毎日 09:30 JST
+  workflow_dispatch:
+    inputs:
+      pinned-version:
+        description: "insall.sh の pinned version を override（テスト用。vX.Y.Z または X.Y.Z）"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: node-security-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect security release and open bump PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          INPUT_PINNED: ${{ inputs.pinned-version }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_PINNED:-}" ]; then
+            pinned="${INPUT_PINNED#v}"
+          else
+            pinned="$(sed -n 's/^nodejs_version="\(.*\)"$/\1/p' insall.sh)"
+          fi
+          [ -n "$pinned" ] || { echo "insall.sh の nodejs_version を読めない"; exit 1; }
+          echo "pinned version: v${pinned}"
+          node --version
+
+          out="$(node node-security.mjs plan --pinned-version "v${pinned}")"
+          echo "$out"
+
+          status="$(printf '%s\n' "$out" | sed -n 's/^status=//p')"
+          target="$(printf '%s\n' "$out" | sed -n 's/^target=//p')"
+          checksum="$(printf '%s\n' "$out" | sed -n 's/^checksum=//p')"
+          security_releases="$(printf '%s\n' "$out" | sed -n 's/^security-releases-newer=//p')"
+
+          version_ge() {
+            local a="${1#v}" b="${2#v}"
+            [ "$(printf '%s\n%s\n' "$a" "$b" | sort -V | head -n1)" = "$b" ]
+          }
+
+          bump_pr_lines="$(gh pr list --state open --json number,headRefName --jq '.[] | select(.headRefName | startswith("node-security/bump-")) | "\(.number) \(.headRefName)"')"
+
+          if [ "$status" = "security-update-available" ]; then
+            branch="node-security/bump-v${target#v}"
+            # superseded な bump PR を close
+            if [ -n "$bump_pr_lines" ]; then
+              while IFS=' ' read -r num head; do
+                [ -n "$num" ] || continue
+                if [ "$head" != "$branch" ]; then
+                  gh pr close "$num" --comment "superseded by ${target}。"
+                  echo "closed superseded bump PR #$num"
+                fi
+              done <<< "$bump_pr_lines"
+            fi
+            existing=""
+            if [ -n "$bump_pr_lines" ]; then
+              while IFS=' ' read -r num head; do
+                [ -n "$num" ] || continue
+                if [ "$head" = "$branch" ]; then existing="$num"; break; fi
+              done <<< "$bump_pr_lines"
+            fi
+            if [ -n "$existing" ]; then
+              echo "bump PR #$existing は既に存在（${target}）"
+            else
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git checkout -b "$branch"
+              sed -i "s/^nodejs_version=\".*\"/nodejs_version=\"${target#v}\"/" insall.sh
+              sed -i "s/^nodejs_checksum=\".*\"/nodejs_checksum=\"${checksum}\"/" insall.sh
+              git add insall.sh
+              if git diff --cached --quiet; then
+                echo "insall.sh は既に ${target}；bump 不要"
+              else
+                git commit -m "Node.js ${target} に bump（security release）"
+                git push -u origin "$branch"
+                body="$(printf 'insall.sh の pinned version v%s に対し、公式 index に newer な security release を検知。\n\ntarget: %s\nsecurity releases (newer): %s\nchecksum: %s\n\nこの PR を merge すると insall.sh が %s に bump されます。そのあと手動で `bash insall.sh` を実行してください。' "$pinned" "$target" "$security_releases" "$checksum" "$target")"
+                gh pr create --base master --head "$branch" --title "Node.js ${target} に bump（security release）" --body "$body"
+                echo "created bump PR for ${target}"
+              fi
+            fi
+          else
+            # 適用済み（pinned >= target）の bump PR を close
+            if [ -n "$bump_pr_lines" ]; then
+              while IFS=' ' read -r num head; do
+                [ -n "$num" ] || continue
+                pr_target="${head#node-security/bump-v}"
+                if version_ge "$pinned" "$pr_target"; then
+                  gh pr close "$num" --comment "pinned v${pinned} >= ${pr_target} のため適用済み。"
+                  echo "closed bump PR #$num（${pr_target} applied）"
+                fi
+              done <<< "$bump_pr_lines"
+            fi
+            echo "status=${status}；bump PR 不要"
+          fi
