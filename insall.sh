@@ -2,7 +2,7 @@
 
 set -exuo pipefail
 
-nodejs_version="26.13.0"
+nodejs_version="26.15.1"
 
 # https://nodejs.org/dist/v${nodejs_version}/SHASUMS256.txt
 nodejs_checksum="1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd"
