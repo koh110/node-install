@@ -56,7 +56,7 @@ jobs:
           bump_pr_lines="$(gh pr list --state open --json number,headRefName --jq '.[] | select(.headRefName | startswith("node-security/bump-")) | "\(.number) \(.headRefName)"')"
 
           if [ "$status" = "security-update-available" ]; then
-            branch="node-security/bump-v${target}"
+            branch="node-security/bump-v${target#v}"
             # superseded な bump PR を close
             if [ -n "$bump_pr_lines" ]; then
               while IFS=' ' read -r num head; do
