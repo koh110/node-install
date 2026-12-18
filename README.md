@@ -5,7 +5,7 @@
 ## ファイル
 
 - `insall.sh`: pins 済み version を install。公式 `SHASUMS256.txt` の SHA256 を検証してから `sudo tar` で `/usr/local` へ展開（対話 sudo）。
-- `node-security.mjs`: セキュリティリリースの検知・更新（auto）。
+- `node-security.mjs`: セキュリティリリースの検知（plan）。
 - `test-node-security.mjs`: `node-security.mjs` のテスト（`node --test test-node-security.mjs`）。
 
 ## セキュリティリリース検知（GitHub Actions）
@@ -23,12 +23,3 @@ GitHub Actions workflow `.github/workflows/node-security-check.yml` が毎日（
 
 1. bump PR を review + merge（`insall.sh` の `nodejs_version` / `nodejs_checksum` が target に更新される）
 2. `bash insall.sh` を実行（公式 SHASUMS256.txt 検証 + 対話 sudo install）
-
-## 无人更新（auto mode・オプション）
-
-`node-security.mjs auto` は无人 install もできるが、sudo 境界が必要:
-
-1. `~/.hermes/secrets/node-install-sudo.env` に `SUDO_PASSWORD=*** を置く（shim `node-security-auto.sh` が source する）。
-2. 実行ユーザーの NOPASSWD sudoers rule（script が `sudo -n` を試す）。
-
-更新時: `insall.sh` の version + checksum を一緒に bump → install → 実 binary を read-back 検証 → master へ commit + push。install 失敗時は `insall.sh` を復元。境界なし・dirty repo・diverged HEAD・linux-x64 以外は fail-closed（報告のみ・変更なし）。exit code: 0 = 成功または no action、1 = fail-closed、2 = エラー。
