@@ -2,10 +2,10 @@
 
 set -exuo pipefail
 
-nodejs_version="26.15.0"
+nodejs_version="26.15.1"
 
 # https://nodejs.org/dist/v${nodejs_version}/SHASUMS256.txt
-nodejs_checksum="a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0"
+nodejs_checksum="1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd"
 
 nodejs_url="https://nodejs.org/dist/v${nodejs_version}/node-v${nodejs_version}-linux-x64.tar.gz"
 
