@@ -4,7 +4,7 @@
 
 ## ファイル
 
-- `insall.sh`:  pins 済み version を install。公式 `SHASUMS256.txt` の SHA256 を検証してから `sudo tar` で `/usr/local` へ展開。`SUDO_PASSWORD` が設定されていれば非対話 `sudo -S`、なければ対話 `sudo`。
+- `insall.sh`: pins 済み version を install。公式 `SHASUMS256.txt` の SHA256 を検証してから `sudo tar` で `/usr/local` へ展開（対話 sudo）。
 - `node-security.mjs`: セキュリティリリースの検知・更新（auto）。
 - `test-node-security.mjs`: `node-security.mjs` のテスト（`node --test test-node-security.mjs`）。
 
