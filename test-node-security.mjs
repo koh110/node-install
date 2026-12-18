@@ -36,14 +36,14 @@ const v26Entries = [
   { version: "v27.0.0-alpha.0.4.0", security: false, lts: false, files: ["linux-x64"] },
 ];
 
-test("導入版がライン最新なら up-to-date", () => {
+test("pinned version がライン最新なら up-to-date", () => {
   const result = detectSecurityUpdate("v26.15.1", v26Entries);
   assert.equal(result.status, "up-to-date");
   assert.equal(result.latestInLine, "v26.15.1");
 });
 
 test("security newer がある場合、target はライン内最新（security 以外でも含む）", () => {
-  // installed v26.13.0 の後続に security (v26.13.1, v26.15.0) と non-security (v26.14.0, v26.15.1)
+  // pinned v26.13.0 の後続に security (v26.13.1, v26.15.0) と non-security (v26.14.0, v26.15.1)
   const result = detectSecurityUpdate("v26.13.0", v26Entries);
   assert.equal(result.status, "security-update-available");
   assert.equal(result.target, "v26.15.1");
@@ -73,7 +73,7 @@ test("target に linux-x64 配布物がない場合を報告する", () => {
     { version: "v26.15.0", security: true, lts: "Lithium", files: ["linux-x64"] },
     { version: "v26.14.0", security: false, lts: "Lithium", files: ["linux-x64"] },
   ];
-  // installed v26.14.0 の後続に security (v26.15.0) があるが、
+  // pinned v26.14.0 の後続に security (v26.15.0) があるが、
   // ライン最新 v26.15.1 は linux-x64 配布物を含まない。
   const result = detectSecurityUpdate("v26.14.0", entries);
   assert.equal(result.status, "security-update-available");

@@ -40,7 +40,7 @@ jobs:
           echo "pinned version: v${pinned}"
           node --version
 
-          out="$(node node-security.mjs plan --installed-version "v${pinned}")"
+          out="$(node node-security.mjs plan --pinned-version "v${pinned}")"
           echo "$out"
 
           status="$(printf '%s\n' "$out" | sed -n 's/^status=//p')"

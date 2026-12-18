@@ -16,7 +16,7 @@ GitHub Actions workflow `.github/workflows/node-security-check.yml` が毎日（
 - `security-update-available` → bump PR を作成（branch `node-security/bump-v<target>`）: `insall.sh` の `nodejs_version` / `nodejs_checksum` を target に更新。同一 target の bump PR が open なら重複作成しない（冪等）。target が変わったら古い bump PR を superseded として close。
 - `up-to-date` / `newer-non-security` → open な bump PR があり pinned が target 以上なら自動 close（適用済み扱い）。
 - `line-not-found`（EOL の可能性）→ log のみ（bump 先なし・human judgment 要）。
-- 検知エンジンは `node-security.mjs plan`（workflow が `--installed-version` に insall.sh の pinned を渡す）。ローカルでも `node node-security.mjs plan` で直接実行可能。
+- 検知エンジンは `node-security.mjs plan`。基準は `insall.sh` にコミットされている `nodejs_version`（ホストの node binary は参照しない）。workflow は `--pinned-version` に pinned を渡す。ローカルでも `node node-security.mjs plan`（insall.sh を読む）で直接実行可能。
 - exit code: 0 = 検知完了（no action 含む）、2 = 実行エラー（workflow step が fail して可視化）。
 
 ## install（手動）

@@ -2,12 +2,14 @@
 // node-install のセキュリティリリース検知スクリプト。
 //
 // 使い方:
-//   node node-security.mjs plan  [--installed-version vX.Y.Z]
+//   node node-security.mjs plan  [--pinned-version vX.Y.Z]
 //
 // 判定基準（node-runtime-security skill に従う）:
+//   - 基準は insall.sh にコミットされている nodejs_version（pinned version）。
+//     ホストに導入された node binary のバージョンは調べない。
 //   - 公式 https://nodejs.org/dist/index.json を正本とする。
-//   - 導入版と同じラインの stable release のうち、導入版より newer に
-//     security=true のリリースが 1件以上ある場合のみ更新対象。
+//   - pinned version と同じラインの stable release のうち、pinned version より
+//     newer に security=true のリリースが 1件以上ある場合のみ更新対象。
 //   - 更新先はライン内最新 stable（between の security fix も含む）。
 //   - security 以外の newer release は report のみ。
 //   - ラインが index に存在しない（EOL 除去など）は line-not-found（human judgment）。
@@ -19,11 +21,11 @@
 //
 // exit code: 0 = 検知完了（no action 含む）、2 = 実行エラー（fetch/parse 失敗など）。
 
-import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 
 const NODE_INDEX_URL = "https://nodejs.org/dist/index.json";
-const INSTALLED_BINARY = "/usr/local/bin/node";
 
 export function isStable(version) {
   return /^v\d+\.\d+\.\d+$/.test(version);
@@ -43,38 +45,35 @@ export function compareStableVersions(a, b) {
   return 0;
 }
 
-export function detectSecurityUpdate(installedVersion, entries) {
-  const line = lineOf(installedVersion);
-  if (!line) return { status: "invalid-installed-version", installed: installedVersion };
+export function detectSecurityUpdate(baseVersion, entries) {
+  const line = lineOf(baseVersion);
+  if (!line) return { status: "invalid-pinned-version", pinned: baseVersion };
   const lineStable = entries.filter(
     (entry) => isStable(entry.version) && lineOf(entry.version) === line,
   );
   if (lineStable.length === 0) {
-    return { status: "line-not-found", line, installed: installedVersion };
+    return { status: "line-not-found", line, pinned: baseVersion };
   }
   let latestInLine = lineStable[0];
   for (const entry of lineStable) {
     if (compareStableVersions(entry.version, latestInLine.version) > 0) latestInLine = entry;
   }
-  if (compareStableVersions(latestInLine.version, installedVersion) <= 0) {
+  if (compareStableVersions(latestInLine.version, baseVersion) <= 0) {
     return {
       status: "up-to-date",
       line,
-      installed: installedVersion,
+      pinned: baseVersion,
       latestInLine: latestInLine.version,
       lts: latestInLine.lts,
     };
   }
   const newer = lineStable.filter(
-    (entry) => compareStableVersions(entry.version, installedVersion) > 0,
+    (entry) => compareStableVersions(entry.version, baseVersion) > 0,
   );
   const securityNewer = newer.filter((entry) => entry.security === true);
-  const newestLineEntry = entries.find(
-    (entry) => isStable(entry.version) && lineOf(entry.version) !== line,
-  );
   const base = {
     line,
-    installed: installedVersion,
+    pinned: baseVersion,
     target: latestInLine.version,
     newerCount: newer.length,
   };
@@ -111,15 +110,21 @@ async function targetChecksum(target) {
   return { tarballName, checksum: parseShasumsForFile(shasumsText, tarballName) };
 }
 
-function readInstalledVersion() {
-  const output = execFileSync(INSTALLED_BINARY, ["--version"], { encoding: "utf8" }).trim();
-  if (!isStable(output)) throw new Error(`installed binary version が stable ではない: ${output}`);
-  return output;
+// insall.sh にコミットされている pinned version を読む。
+// ホストの node binary は参照しない。
+function readPinnedVersion() {
+  const scriptDir = dirname(fileURLToPath(import.meta.url));
+  const insallPath = join(scriptDir, "insall.sh");
+  const text = readFileSync(insallPath, "utf8");
+  const match = /^nodejs_version="([^"]+)"/m.exec(text);
+  if (!match) throw new Error(`insall.sh の nodejs_version を読めない: ${insallPath}`);
+  const version = match[1];
+  return version.startsWith("v") ? version : `v${version}`;
 }
 
 function report(result, extraLines = []) {
   const lines = [
-    `installed=${result.installed ?? "?"}`,
+    `pinned=${result.pinned ?? "?"}`,
     `line=${result.line ?? "?"}`,
     `status=${result.status}`,
   ];
@@ -131,26 +136,26 @@ function report(result, extraLines = []) {
   return lines.join("\n");
 }
 
-async function runPlan(installedOverride) {
-  const installed = installedOverride || readInstalledVersion();
+async function runPlan(pinnedOverride) {
+  const base = pinnedOverride || readPinnedVersion();
   const index = JSON.parse(await fetchText(NODE_INDEX_URL));
   if (!Array.isArray(index)) throw new Error("index.json が配列ではない");
-  const result = detectSecurityUpdate(installed, index);
-  return { installed, result, index };
+  const result = detectSecurityUpdate(base, index);
+  return { base, result, index };
 }
 
 const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (invokedDirectly) {
   const mode = process.argv[2];
-  const versionFlagIndex = process.argv.indexOf("--installed-version");
-  const installedOverride = versionFlagIndex >= 0 ? process.argv[versionFlagIndex + 1] : undefined;
+  const versionFlagIndex = process.argv.indexOf("--pinned-version");
+  const pinnedOverride = versionFlagIndex >= 0 ? process.argv[versionFlagIndex + 1] : undefined;
 
   if (mode !== "plan") {
-    console.error("usage: node node-security.mjs plan [--installed-version vX.Y.Z]");
+    console.error("usage: node node-security.mjs plan [--pinned-version vX.Y.Z]");
     process.exit(2);
   }
   try {
-    const { result } = await runPlan(installedOverride);
+    const { result } = await runPlan(pinnedOverride);
     const extra = [];
     if (result.status === "security-update-available") {
       const { tarballName, checksum } = await targetChecksum(result.target);
